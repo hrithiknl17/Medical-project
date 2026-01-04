@@ -1,0 +1,101 @@
+.main {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.container {
+    max-width: 1400px;
+    width: 100%;
+    margin: 0 auto;
+    padding: var(--spacing-8) var(--spacing-6);
+    flex: 1;
+}
+
+/* Hero / Query Section */
+.querySection {
+    text-align: center;
+    margin-bottom: var(--spacing-16);
+}
+
+.heroText {
+    max-width: 800px;
+    margin: 0 auto var(--spacing-8);
+}
+
+.title {
+    font-size: clamp(2rem, 5vw, var(--font-size-4xl));
+    font-weight: var(--font-weight-bold);
+    margin-bottom: var(--spacing-4);
+    letter-spacing: -0.02em;
+}
+
+.titleAccent {
+    background: linear-gradient(135deg, var(--color-accent-primary) 0%, var(--color-accent-secondary) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.subtitle {
+    font-size: var(--font-size-lg);
+    color: var(--color-text-secondary);
+    max-width: 600px;
+    margin: 0 auto;
+    line-height: var(--line-height-relaxed);
+}
+
+/* Graph Section */
+.graphSection {
+    margin-bottom: var(--spacing-16);
+}
+
+.sectionHeader {
+    margin-bottom: var(--spacing-6);
+}
+
+.sectionTitle {
+    font-size: var(--font-size-2xl);
+    font-weight: var(--font-weight-semibold);
+    margin-bottom: var(--spacing-2);
+}
+
+.sectionDescription {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-base);
+    margin: 0;
+}
+
+/* History Section */
+.historySection {
+    margin-bottom: var(--spacing-16);
+}
+
+/* Footer */
+.footer {
+    border-top: 1px solid var(--color-border-primary);
+    padding: var(--spacing-6);
+    text-align: center;
+}
+
+.footer p {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    margin: 0;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .container {
+        padding: var(--spacing-6) var(--spacing-4);
+    }
+
+    .querySection {
+        margin-bottom: var(--spacing-12);
+    }
+
+    .graphSection,
+    .historySection {
+        margin-bottom: var(--spacing-12);
+    }
+}

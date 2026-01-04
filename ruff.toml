@@ -1,0 +1,106 @@
+# =============================================================================
+# Ruff Configuration for Medical Knowledge Graph Q&A System
+# =============================================================================
+# Ruff is an extremely fast Python linter and formatter, written in Rust.
+# It replaces Flake8, isort, and many other tools.
+
+# Target Python version
+target-version = "py311"
+
+# Line length should match Black
+line-length = 100
+
+# Files to include/exclude
+extend-exclude = [
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "*.pyc",
+    ".eggs",
+    "*.egg-info",
+    "dist",
+    "build",
+    "alembic/versions",
+    "node_modules",
+]
+
+[lint]
+# Enable specific rule sets
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+    "ARG",    # flake8-unused-arguments
+    "SIM",    # flake8-simplify
+    "TCH",    # flake8-type-checking
+    "PTH",    # flake8-use-pathlib
+    "ERA",    # eradicate (commented-out code)
+    "PL",     # Pylint
+    "RUF",    # Ruff-specific rules
+    "ASYNC",  # flake8-async
+    "S",      # flake8-bandit (security)
+]
+
+# Ignore specific rules
+ignore = [
+    "E501",    # Line too long (handled by formatter)
+    "B008",    # Do not perform function calls in argument defaults (needed for FastAPI Depends)
+    "PLR0913", # Too many arguments to function call
+    "S101",    # Use of assert detected (OK in tests)
+    "ARG001",  # Unused function argument (sometimes needed for interface compliance)
+]
+
+# Allow unused variables when underscore-prefixed
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+# Allow autofix for all enabled rules
+fixable = ["ALL"]
+unfixable = []
+
+[lint.per-file-ignores]
+# Tests can use assert and have more relaxed rules
+"**/tests/**/*.py" = ["S101", "ARG", "PLR2004"]
+"**/test_*.py" = ["S101", "ARG", "PLR2004"]
+
+# Alembic migrations have specific patterns
+"**/alembic/**/*.py" = ["ERA001"]
+
+[lint.isort]
+# isort configuration (replaces isort.cfg)
+known-first-party = ["src", "medgraph"]
+force-single-line = false
+combine-as-imports = true
+split-on-trailing-comma = true
+section-order = [
+    "future",
+    "standard-library",
+    "third-party",
+    "first-party",
+    "local-folder",
+]
+
+[lint.mccabe]
+# Maximum complexity allowed
+max-complexity = 10
+
+[lint.pylint]
+# Maximum number of branches for a function
+max-branches = 12
+
+[format]
+# Use double quotes for strings (matches Black)
+quote-style = "double"
+
+# Use spaces for indentation
+indent-style = "space"
+
+# Unix line endings
+line-ending = "lf"
+
+# Format docstrings
+docstring-code-format = true

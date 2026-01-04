@@ -1,0 +1,31 @@
+{
+    "name": "@medgraph/worker",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Medical Knowledge Graph Worker - BullMQ background job processor",
+    "type": "module",
+    "main": "dist/index.js",
+    "scripts": {
+        "dev": "tsx watch src/index.ts",
+        "build": "tsup src/index.ts --format esm --dts --clean",
+        "start": "node dist/index.js",
+        "lint": "eslint src --ext .ts",
+        "lint:fix": "eslint src --ext .ts --fix",
+        "type-check": "tsc --noEmit",
+        "clean": "rimraf dist"
+    },
+    "dependencies": {
+        "@medgraph/types": "*",
+        "bullmq": "^5.1.0",
+        "ioredis": "^5.3.2",
+        "neo4j-driver": "^5.17.0",
+        "dotenv": "^16.3.1"
+    },
+    "devDependencies": {
+        "@types/node": "^20.10.0",
+        "rimraf": "^5.0.5",
+        "tsup": "^8.0.1",
+        "tsx": "^4.7.0",
+        "typescript": "^5.3.0"
+    }
+}

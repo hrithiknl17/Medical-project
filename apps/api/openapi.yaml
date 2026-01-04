@@ -1,0 +1,866 @@
+openapi: 3.1.0
+info:
+  title: Medical Knowledge Graph Q&A API
+  description: |
+    Biomedical research assistant with knowledge graph traversal and provenance chains.
+    
+    ## Features
+    - Natural language queries with multi-hop reasoning
+    - Entity extraction (Disease, Drug, Gene)
+    - Relationship mapping with confidence scores
+    - Citation tracking with PMIDs
+    - Real-time ingestion progress via WebSocket/GraphQL
+    
+    ## Authentication
+    Bearer token authentication via JWT. Include in Authorization header.
+  version: 1.0.0
+  contact:
+    name: MedGraph Team
+    email: support@medgraph.io
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8000
+    description: Development
+  - url: https://api.medgraph.io
+    description: Production
+
+tags:
+  - name: Query
+    description: Natural language query endpoints
+  - name: Ingestion
+    description: PubMed paper ingestion
+  - name: Graph
+    description: Knowledge graph exploration
+  - name: Papers
+    description: Paper metadata
+  - name: Health
+    description: Health checks
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      tags: [Health]
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /health/ready:
+    get:
+      summary: Readiness check
+      tags: [Health]
+      operationId: readinessCheck
+      responses:
+        '200':
+          description: All dependencies ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
+
+  /query:
+    post:
+      summary: Query knowledge graph
+      description: |
+        Process a natural language query against the medical knowledge graph.
+        
+        Pipeline:
+        1. Extract entities from question via NER
+        2. Execute Cypher queries to traverse graph
+        3. Retrieve relevant abstracts
+        4. Rerank citations
+        5. Synthesize answer with inline citations
+      tags: [Query]
+      operationId: queryKnowledgeGraph
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+            examples:
+              simple:
+                summary: Simple entity query
+                value:
+                  question: "What drugs treat breast cancer?"
+                  max_hops: 2
+              multihop:
+                summary: Multi-hop query
+                value:
+                  question: "What genes are associated with diseases treated by metformin?"
+                  max_hops: 3
+                  include_graph: true
+                  explain_reasoning: true
+      responses:
+        '200':
+          description: Query successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /ingest:
+    post:
+      summary: Trigger paper ingestion
+      description: |
+        Queue PubMed papers for ingestion. Can specify:
+        - List of specific PMIDs
+        - PubMed search query
+        
+        Returns job ID for tracking progress.
+      tags: [Ingestion]
+      operationId: triggerIngestion
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestRequest'
+            examples:
+              byPmids:
+                summary: Specific PMIDs
+                value:
+                  pmids: ["34567890", "34567891"]
+                  force: false
+              byQuery:
+                summary: Search query
+                value:
+                  query: "breast cancer treatment 2024"
+                  max_papers: 100
+      responses:
+        '202':
+          description: Ingestion queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /ingest/{job_id}:
+    get:
+      summary: Get job status
+      tags: [Ingestion]
+      operationId: getJobStatus
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobStatus'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /graph:
+    get:
+      summary: Export subgraph
+      description: |
+        Export a subgraph for visualization.
+        Start from seed entities and expand by hops.
+      tags: [Graph]
+      operationId: exportGraph
+      parameters:
+        - name: entity_ids
+          in: query
+          description: Comma-separated entity IDs
+          schema:
+            type: string
+        - name: entity_names
+          in: query
+          description: Comma-separated entity names
+          schema:
+            type: string
+        - name: hops
+          in: query
+          description: Number of hops to expand
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
+            default: 1
+        - name: min_confidence
+          in: query
+          description: Minimum edge confidence
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1
+            default: 0.5
+        - name: max_nodes
+          in: query
+          description: Maximum nodes to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        '200':
+          description: Subgraph export
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphExport'
+
+  /graph/entities/search:
+    get:
+      summary: Search entities
+      description: Search for entities by name (autocomplete)
+      tags: [Graph]
+      operationId: searchEntities
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: Search query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: entity_types
+          in: query
+          description: Filter by types (comma-separated)
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntitySearchResponse'
+
+  /papers/{pmid}:
+    get:
+      summary: Get paper by PMID
+      tags: [Papers]
+      operationId: getPaper
+      parameters:
+        - name: pmid
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: include_entities
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: include_relationships
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Paper details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # Enums
+    EntityType:
+      type: string
+      enum: [Disease, Drug, Gene]
+      description: Type of biomedical entity
+
+    RelationType:
+      type: string
+      enum: [TREATS, ASSOCIATES_WITH, TARGETS, INTERACTS_WITH, REGULATES, CAUSES]
+      description: Type of relationship between entities
+
+    IngestionStatus:
+      type: string
+      enum: [pending, fetching, extracting, writing, completed, failed, partial]
+
+    # Entity Schemas
+    ExternalIds:
+      type: object
+      description: External database identifiers
+      properties:
+        mesh:
+          type: string
+          description: MeSH ID
+        umls:
+          type: string
+          description: UMLS CUI
+        drugbank:
+          type: string
+          description: DrugBank ID
+        ncbi_gene:
+          type: string
+          description: NCBI Gene ID
+        hgnc:
+          type: string
+          description: HGNC ID
+        omim:
+          type: string
+          description: OMIM ID
+        chembl:
+          type: string
+          description: ChEMBL ID
+
+    Entity:
+      type: object
+      required: [id, type, name]
+      properties:
+        id:
+          type: string
+          description: Unique entity ID
+        type:
+          $ref: '#/components/schemas/EntityType'
+        name:
+          type: string
+          description: Canonical name
+        synonyms:
+          type: array
+          items:
+            type: string
+        external_ids:
+          $ref: '#/components/schemas/ExternalIds'
+        mention_count:
+          type: integer
+          description: Papers mentioning this entity
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Evidence:
+      type: object
+      required: [pmid, sentence, extraction_confidence]
+      properties:
+        pmid:
+          type: string
+          description: PubMed ID
+        sentence:
+          type: string
+          description: Supporting sentence
+        sentence_index:
+          type: integer
+        extraction_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        publication_date:
+          type: string
+          format: date
+
+    Relationship:
+      type: object
+      required: [id, type, source_id, target_id, confidence]
+      properties:
+        id:
+          type: string
+        type:
+          $ref: '#/components/schemas/RelationType'
+        source_id:
+          type: string
+        target_id:
+          type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Aggregated confidence score
+        evidence_count:
+          type: integer
+        evidence_pmids:
+          type: array
+          items:
+            type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Evidence'
+        has_conflict:
+          type: boolean
+          description: Whether sources conflict
+        direction:
+          type: string
+          enum: [positive, negative, neutral]
+
+    Citation:
+      type: object
+      required: [pmid, title, relevance_score, url]
+      properties:
+        pmid:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+        relevance_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        url:
+          type: string
+          format: uri
+
+    Paper:
+      type: object
+      required: [pmid, title, abstract_hash]
+      properties:
+        pmid:
+          type: string
+        title:
+          type: string
+        abstract:
+          type: string
+        authors:
+          type: array
+          items:
+            type: string
+        journal:
+          type: string
+        publication_date:
+          type: string
+          format: date
+        doi:
+          type: string
+        mesh_terms:
+          type: array
+          items:
+            type: string
+        keywords:
+          type: array
+          items:
+            type: string
+        abstract_hash:
+          type: string
+          description: SHA-256 hash for idempotency
+        processed:
+          type: boolean
+        entity_count:
+          type: integer
+        relationship_count:
+          type: integer
+        ingested_at:
+          type: string
+          format: date-time
+
+    # Graph Visualization
+    GraphNode:
+      type: object
+      required: [id, label, type]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          $ref: '#/components/schemas/EntityType'
+        properties:
+          type: object
+        x:
+          type: number
+        y:
+          type: number
+
+    GraphEdge:
+      type: object
+      required: [id, source, target, type, confidence]
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+        target:
+          type: string
+        type:
+          $ref: '#/components/schemas/RelationType'
+        confidence:
+          type: number
+        evidence_count:
+          type: integer
+        weight:
+          type: number
+          default: 1
+
+    GraphMetadata:
+      type: object
+      properties:
+        query:
+          type: string
+        hops:
+          type: integer
+        node_count:
+          type: integer
+        edge_count:
+          type: integer
+        timestamp:
+          type: string
+          format: date-time
+
+    GraphExport:
+      type: object
+      required: [nodes, edges, metadata]
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphEdge'
+        metadata:
+          $ref: '#/components/schemas/GraphMetadata'
+
+    # Request/Response Schemas
+    QueryRequest:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 3
+          maxLength: 1000
+          description: Natural language question
+        max_hops:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+          description: Maximum graph traversal hops
+        entity_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntityType'
+        relation_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/RelationType'
+        min_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+        max_results:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        include_graph:
+          type: boolean
+          default: false
+          description: Include subgraph in response
+        explain_reasoning:
+          type: boolean
+          default: false
+          description: Include reasoning steps
+
+    ReasoningStep:
+      type: object
+      properties:
+        step:
+          type: integer
+        description:
+          type: string
+        cypher_query:
+          type: string
+        entity_count:
+          type: integer
+        relationship_count:
+          type: integer
+        duration_ms:
+          type: number
+
+    QueryMetrics:
+      type: object
+      properties:
+        total_duration_ms:
+          type: number
+        graph_traversal_ms:
+          type: number
+        llm_synthesis_ms:
+          type: number
+        tokens_used:
+          type: integer
+
+    QueryResponse:
+      type: object
+      required: [answer, citations, confidence, metrics]
+      properties:
+        answer:
+          type: string
+          description: Synthesized answer with inline citations
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+        citation_recall:
+          type: number
+          minimum: 0
+          maximum: 1
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        has_conflicts:
+          type: boolean
+        entity_count:
+          type: integer
+        relationship_count:
+          type: integer
+        reasoning:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReasoningStep'
+        graph:
+          $ref: '#/components/schemas/GraphExport'
+        metrics:
+          $ref: '#/components/schemas/QueryMetrics'
+
+    IngestRequest:
+      type: object
+      properties:
+        pmids:
+          type: array
+          items:
+            type: string
+          description: Specific PMIDs to ingest
+        query:
+          type: string
+          description: PubMed search query
+        max_papers:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 100
+        force:
+          type: boolean
+          default: false
+          description: Re-process existing papers
+        callback_url:
+          type: string
+          format: uri
+          description: Webhook URL for completion notification
+
+    IngestResponse:
+      type: object
+      required: [job_id, status, paper_count, message]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/IngestionStatus'
+        paper_count:
+          type: integer
+        estimated_seconds:
+          type: integer
+        message:
+          type: string
+
+    JobProgress:
+      type: object
+      properties:
+        total:
+          type: integer
+        completed:
+          type: integer
+        failed:
+          type: integer
+        percentage:
+          type: number
+
+    JobStatus:
+      type: object
+      required: [job_id, status, progress]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/IngestionStatus'
+        progress:
+          $ref: '#/components/schemas/JobProgress'
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+
+    EntitySearchResponse:
+      type: object
+      properties:
+        entities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entity'
+        metadata:
+          type: object
+          properties:
+            query:
+              type: string
+            total_matches:
+              type: integer
+            duration_ms:
+              type: number
+
+    PaperResponse:
+      type: object
+      required: [paper]
+      properties:
+        paper:
+          $ref: '#/components/schemas/Paper'
+        entities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entity'
+        relationships:
+          type: array
+          items:
+            $ref: '#/components/schemas/Relationship'
+
+    # Health Responses
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        version:
+          type: string
+
+    ReadinessResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ready, degraded]
+        checks:
+          type: object
+          properties:
+            neo4j:
+              type: boolean
+            postgres:
+              type: boolean
+            redis:
+              type: boolean
+
+    # Error Response
+    ErrorResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+        request_id:
+          type: string
+          format: uuid
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: VALIDATION_ERROR
+            message: Invalid request parameters
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: NOT_FOUND
+            message: Resource not found
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+
+    RateLimited:
+      description: Too many requests
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before retrying
+        X-RateLimit-Limit:
+          schema:
+            type: integer
+        X-RateLimit-Remaining:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: RATE_LIMIT_EXCEEDED
+            message: Too many requests
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INTERNAL_ERROR
+            message: An unexpected error occurred
+            request_id: 550e8400-e29b-41d4-a716-446655440000
